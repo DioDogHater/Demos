@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from enum import Enum
 from typing import Any, override
 
 from generator import *
@@ -26,6 +26,25 @@ class ExecError(Exception):
     def __init__(self, *args : object) -> None:
         super().__init__(*args)
 
+class AccessMod(Enum):
+    PUBLIC = "+"
+    PROTECTED = "#" # Self & children
+    PRIVATE = "-" # Self only
+    INHERITED = "^" # Children only
+
+class DefMod(Enum):
+    LOCAL = 0
+    GLOBAL = 1
+    CONST = 3
+    STATIC = 4
+
+class BehaviorMod(Enum):
+    NORMAL = 0
+    EXTERN = 1
+    C_ABI = 2
+    CPP_ABI = 3
+    VOLATILE = 4
+
 class Expr(ABC):
     """Abstract expression"""
 
@@ -35,7 +54,7 @@ class Expr(ABC):
         pass
 
     @abstractmethod
-    def typeof(self, context : Context) -> Type:
+    def typeof(self, context : Context) -> Type | None:
         pass
 
     def evaluate(self, source : Lexer, context : Context) -> Any:
@@ -43,6 +62,12 @@ class Expr(ABC):
 
     def generate(self, source : Lexer, context : Context, generator : Generator) -> None:
         raise GenerationError("Generation not implemented")
+
+    def __repr__(self) -> str:
+        return self.token.value
+
+    def __str__(self) -> str:
+        return repr(self)
 
 class Type(ABC):
     """Abstract value type"""
@@ -327,12 +352,46 @@ class Function(ABC):
 class Method(Function):
     """Methods are a subset of functions, because they must be treated differently, but are very similar."""
 
+    def __init__(self, name : str, type : FuncType, access : AccessMod = AccessMod.PUBLIC) -> None:
+        self.__name : str = name
+        self.__type : FuncType = type
+        self.__access : AccessMod = access
+
     @override
     def __repr__(self) -> str:
         return "."+super().__repr__()
 
-class Member(Arg):
+class Member:
     """Struct / class member."""
+    def __init__(self, name : str, type : Type, default : Expr | None = None, access : AccessMod = AccessMod.PUBLIC, peekable : bool = False) -> None:
+        self.__name : str = name
+        self.__type : Type = type
+        self.__default : Expr | None = default
+        self.__access : AccessMod = access
+        self.__peekable : bool = peekable
+
+    @property
+    def name(self) -> str:
+        return self.__name
+
+    @property
+    def type(self) -> Type:
+        return self.__type
+
+    @property
+    def default(self) -> Expr | None:
+        return self.__default
+
+    @property
+    def access(self) -> AccessMod:
+        return self.__access
+
+    @property
+    def peekable(self) -> bool:
+        return self.__peekable
+
+    def __repr__(self) -> str:
+        return f"{self.access.value} {self.name} : {self.type}{f" = {self.default}" if self.default else ""}"
 
 class Struct(Type):
     """

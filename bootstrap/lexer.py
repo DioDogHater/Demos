@@ -114,9 +114,9 @@ class Lexer:
     def name(self) -> str:
         return self.__name
 
-    def rewind(self) -> None:
+    def rewind(self, cursor : int = -1) -> None:
         """Reinitializes the current position in the token stream."""
-        self.__cursor = -1
+        self.__cursor = cursor
 
     def extend(self, lex : Lexer) -> None:
         """Appends the tokens of the other lexer to this lexer."""
@@ -131,9 +131,9 @@ class Lexer:
     def cursor(self) -> int:
         return self.__cursor
 
+    # TODO Remove this
     @property
     def tokens(self) -> list[Token]:
-        # TODO Remove this
         return self.__tokens
 
     @property
@@ -270,7 +270,9 @@ class Lexer:
         """Returns the context of the line, character or token from the lexer unit."""
         lines = self.__source.splitlines()
         if isinstance(target, Token):
-            return f"{self.name}:{target.line}:{target.offset}{" - "+msg if msg else msg}\n{target.line:<4d}{lines[target.line]}\n    {' '*target.offset}{'^'+'~'*len(target.value)}"
+            if isinstance(target, VirtualToken):
+                return f"<virtual>:?:?{" - "+msg if msg else msg}\n?   | {target.value}\n      ^{'~'*max(len(target.value), 0)}"
+            return f"{self.name}:{target.line}:{target.offset}{" - "+msg if msg else msg}\n{target.line:<4d}| {lines[target.line]}\n      {' '*target.offset}{'^'+'~'*len(target.value)}"
         elif isinstance(target, int):
             return f"{self.name}:{target}{" - "+msg if msg else msg}\n{target:<4d}{lines[target]}"
         elif isinstance(target, tuple):

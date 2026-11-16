@@ -2,28 +2,11 @@ from __future__ import annotations
 
 from ast_nodes import *
 from lexer import *
+from parser_match import *
 
 """
 This module will convert the stream of tokens provided by the lexer into an
 ordered AST Node structure.
-
-NOTE : Use pattern matching preferably.
-
-"txt" -> match text
-"txt1" "txt2" -> match text 1 and text2 (space not actually needed in code)
-
-"txt1"|"txt2" -> match either
-[0123456789] -> match any from selection
-[0-9] -> match any from range
-(pattern1|pattern2 test) -> match any from whole package
-NUMBER -> Match from pre-defined pattern
-EXPR -> Match from parser function, returns the parsed result
-?"txt" -> Optionally match
-*"txt" -> Match as many times as possible
-+"txt" -> match at least 1 time
-,"txt" -> Match as many times, separated by comma
-:"txt" -> Save match in stack
-.INT -> Match type of token
 """
 
 class TranslationUnit:

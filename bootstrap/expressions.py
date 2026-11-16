@@ -46,7 +46,7 @@ class Literal(Expr):
         return self.__value
 
     @override
-    def typeof(self, context : Context) -> Type:
+    def typeof(self, context : Context) -> Type | None:
         if self.__value.type == TkType.INT:
             return Int(64)
         elif self.__value.type == TkType.FLOAT:
@@ -95,6 +95,11 @@ class VariableDef(Expr):
     def value(self) -> Expr | None:
         return self.__value
 
+    @override
+    def typeof(self, context : Context) -> Type | None:
+        if self.type: return self.type
+        if self.value: return self.value.typeof(context)
+
     @property
     @override
     def token(self) -> Token:
@@ -102,7 +107,16 @@ class VariableDef(Expr):
 
     @override
     def evaluate(self, source : Lexer, context : Context) -> Any:
-        if self.value and self.type:
-            context.add_var(Variable(self.name, self.type))
-            if self.value:
-                return self.value.evaluate(source, context)
+        if not (t := self.typeof(context)):
+            raise EvalError(source.context(self.token, "Missing type or value in variable definition"))
+        context.add_var(Variable(self.name, t))
+        if self.value:
+            return self.value.evaluate(source, context)
+
+    @override
+    def __repr__(self) -> str:
+        if self.type and self.value:
+            return f"{self.name} : {self.type} = {self.value}"
+        elif self.type:
+            return f"{self.name} : {self.type}"
+        return f"{self.name} := {self.value}"
