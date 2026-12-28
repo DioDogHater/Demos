@@ -4,9 +4,9 @@ from abc import ABC, abstractmethod
 from enum import Enum
 from typing import Any, override
 
-from generator import *
-from globals import *
-from lexer import *
+from .generator import *
+from .globals import *
+from .lexer import *
 
 """
 This module contains the base for all AST Nodes for Demos.

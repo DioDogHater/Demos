@@ -141,7 +141,7 @@ class Lexer:
         """Number of tokens."""
         return len(self.__tokens)
 
-    def peek(self, n : int = 1, type : TkType | tuple[TkType] | None = None, value : str | tuple[str] | Callable[[str], bool] | None = None) -> Token | None:
+    def peek(self, n : int = 1, type : TkType | tuple[TkType,...] | None = None, value : str | tuple[str,...] | Callable[[str], bool] | None = None) -> Token | None:
         """
         Peeks at the nth next token in the token stream.
         When n is negative, we look at the last tokens.
@@ -163,7 +163,7 @@ class Lexer:
             if tk.criteria(type, value):
                 return tk
 
-    def consume(self, n : int = 1, type : TkType | tuple[TkType] | None = None, value : str | tuple[str] | Callable[[str], bool] | None = None) -> Token | None:
+    def consume(self, n : int = 1, type : TkType | tuple[TkType,...] | None = None, value : str | tuple[str,...] | Callable[[str], bool] | None = None) -> Token | None:
         """
         Consumes up to the nth next token in the token stream.
         Additional criteria can be given to only consume specific tokens.

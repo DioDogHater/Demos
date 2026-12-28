@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from ast_nodes import *
-from lexer import *
-from parser_match import *
+from .ast_nodes import *
+from .lexer import *
+from .parser_match import *
 
 """
 This module will convert the stream of tokens provided by the lexer into an
