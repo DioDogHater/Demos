@@ -108,7 +108,7 @@ class PatternCompiler:
         pats : list[BasicPattern] = [initial]
         while self.peek() == " ":
             self.pop()
-            p = self.parse()
+            p = self.parse_term()
             if p is None: break
             pats.append(p)
         if len(pats) == 1:
@@ -119,7 +119,7 @@ class PatternCompiler:
         pats : list[BasicPattern] = [initial]
         while self.peek() == "|":
             self.pop()
-            p = self.parse()
+            p = self.parse_term()
             if p is None: break
             pats.append(p)
         if len(pats) == 1:
@@ -328,7 +328,7 @@ class RepeatPattern(BasicPattern):
         return slice
 
     def __repr__(self) -> str:
-        return f"Repeat({self.__pattern}, {self.__min}, {self.__max})"
+        return f"Repeat({self.__pattern})"
 
 class ArgPattern(BasicPattern):
     def __init__(self, pattern : BasicPattern, min : int, max : bool = False) -> None:
@@ -354,7 +354,7 @@ class ArgPattern(BasicPattern):
         return slice
 
     def __repr__(self) -> str:
-        return f"Arg({self.__pattern}, {self.__min}, {self.__max})"
+        return f"Arg({self.__pattern})"
 
 class SavePattern(BasicPattern):
     def __init__(self, pattern : BasicPattern, n : int = -1):
@@ -372,7 +372,7 @@ class SavePattern(BasicPattern):
         return match
 
     def __repr__(self) -> str:
-        return f"Save({self.__pattern}, {self.__n})"
+        return f"Save({self.__pattern})"
 
 class ExprPattern(BasicPattern):
     pass

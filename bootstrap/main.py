@@ -8,14 +8,13 @@ from time import time
 
 if __name__ == "__main__":
     CompilerGlobals(CompilerTarget("dummy", ("dummy","dummy","dummy"), 64, 64))
-    lex = Lexer("foo, foo, foo")
+    lex = Lexer("fn test()")
     lex.analyse()
     print(lex.tokens)
 
-    number = Pattern(":,'foo'")
-    print(number)
+    func_def = Pattern("'fn' :0.NAME. '(' ,0(:1.NAME. ?(':' :2.NAME.)) ')'")
 
     start = time()
-    match = number.match(lex)
+    match = func_def.match(lex)
     end = time()
     print(f"{match} in {end-start:g} seconds.")
