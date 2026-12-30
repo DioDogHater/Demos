@@ -53,7 +53,7 @@ fn main() : int {
     return age
 }
 ```
-As you can see, there are no semicolons, no fn or var keywords and also indented blocks. The indented blocks are optional; the default is {} like most languages.
+The indented blocks are optional; the default is {} like most languages.
 
 **C++ example**
 ```c++
@@ -368,7 +368,7 @@ if condition { ... }
 - `char` : ASCII character
 - `wstr` : Allocated UTF-8 string
 - `wchar` : UTF-8 codepoint (4 bytes big)
-- `array` : Array (*aka vector*) data structure (syntaxic sugar is `[element]`)
+- `array` : Array (*aka vector*) data structure (syntaxic sugar is `[element]`). Can be multi-dimensional.
 - `arraylist` : Array-list data structure
 - `tuple` : Predefined sequence of types (syntaxic sugar is `(a, b, ...)`)
 - `hashmap` : Hashmap data structure (syntaxic sugar is `{key, value}`)
@@ -461,8 +461,8 @@ A slice would be an array that is not fixed size, but refers to a number of elem
 Note that if an array of known size is two-dimensional or more, it will pass its size as a series of 2 or more integers of a pointer's size.
 
 **Examples:**
-- `int[:]` : *an array of known size of integers.*
-- `float*[:]` : *an array of known size of pointers of floats.*
+- `int[:]` *or* `int[]` : *an array of known size of integers.*
+- `float*[:]` *or* `float*[]` : *an array of known size of pointers of floats.*
 - `bool[:, 3]` : *an array of known rows x 3 columns of booleans.*
 
 #### Arrays of unknown size (aka naive array)
@@ -472,8 +472,8 @@ Arrays of unknown size are useful in cases where we hold memory that we do not k
 An array of unknown size is passed as an argument as a single pointer. These arrays cannot be passed / converted as arrays of fixed / known size. An array of unknown size can only be of one dimensions. Only in arrays of unknown size can `any` be used as the element type and will be the size of 1 byte exceptionally for ease of manipulation.
 
 **Examples:**
-- `int[]` : *an array of unknown size of integers.*
-- `float*[]` : *a naive array of pointers of floats.*
+- `int[?]` : *an array of unknown size of integers.*
+- `float*[?]` : *a naive array of pointers of floats.*
 
 #### Dynamic arrays (aka *vector* in C++, `array` type)
 *Dynamic arrays are complex classes that represent an array that can grow according to its needs. Its memory is on the heap and it only holds a pointer to it. It will allocate memory when it is needed and free memory when it is no longer needed. So, assigning to a dynamic array might free memory and allocate new memory.*
@@ -499,11 +499,24 @@ Secondly, slicing lets you take a part of an array and use it as a single block.
 
 Finally, array operations can be divided into 3 categories: arithmetic, repetition and restructuring.
 
-- Arithmetic operations are usually repeated operations done on large amounts of data. For example, adding a row to another row looks like: `array[0, :] + array[1, :]`. These operations will give fixed arrays if the sizes of the data handled is known, otherwise, either a dynamic array will be automatically created using the required amount of data or a small amount of stack memory will be allocated if the number of elements is low. If the result of arithmetic is directly stored into a fitting array, the operations will preferably be done in-place to reduce memory usage. Usually, arithmetic is done with numbers, but any object types capable of compatible operations will be fit. For more powerful usage of indexing, it is possible to also use the `::` operator, which will iterate through all included indices. So, `array1[1:-1:, :] += array2` will go through all rows except the first and last ones and will add array2 to each one. By default, the iteration will be done for all indices in the range. When a third value is introduced, the operator iterates through the indices with a specified step (default is 1). `array[-1::-1]` will step through all elements, but in reverse order.
+##### Arithmetic
 
-- Repetition is doing a bunch of operations on all elements, like calling a function for each element, where the element is an argument. For example, if we have an array of type `str[256]` and we want to replace the word `hello` with `bye` in each element, instead of using a pesky for loop with iterators and whatnot, we can use `array[:].replace("hello", "bye")`. It is pretty useful. Note that if the method, attribute or property of the elements is the same as one provided by the array itself, the array will have the priority.
+Arithmetic operations are usually repeated operations done on large amounts of data. For example, adding a row to another row looks like: `array[0, :] + array[1, :]`.
 
-- Restructuring is making a new array from other arrays by gluing them together. For example, if we want to put together a 100 element array and a 99 x 100 array, we could do `array1 _> array2`. The `_>` operator acts as a "join underneath" operator and will add array1 as the final row of array2 in the result. The opposite operation, "join on top", is represented with the operator `^>`. Furthermore, there is also "join horzontally", represented by `><` (like sticking stuff together). Joining a 1D array with a 2D array will treat it as a column. There is also the transpose operator, `^T`, which rearranges the matrix horizontally and vertically. For example, a 100x200 matrix transposed gives us a 200x100 matrix. These operations are very useful for 2D arrays, but for more dimensions, these operators are rather useless. Instead, methods are provided with additional parameters and details.
+These operations will give fixed arrays if the sizes of the data handled is known, otherwise, either a dynamic array will be automatically created using the required amount of data or a small amount of stack memory will be allocated if the number of elements is low. If the result of the arithmetic operation is directly stored into a fitting array, the operations will preferably be done in-place to reduce memory usage. Usually, arithmetic is usually done with numbers, but any type capable of the operations is also accepted.
+
+For more powerful usage of indexing, it is possible to also use the `::` operator, which will iterate through all included indices. So, `array1[1:-1:, :] += array2` will go through all rows except the first and last ones and will add array2 to each one. By default, the iteration will be done for all indices in the range. When a third value is introduced, the operator iterates through the indices with a specified step (default is 1). `array[::-1]` will step through all elements, but in reverse order.
+
+##### Repetition
+
+Repetition is doing a bunch of operations on all elements, like calling a function for each element, where the element is an argument. For example, if we have an array of type `str[256]` and we want to replace the word `hello` with `bye` in each element, instead of using a pesky for loop with iterators and whatnot, we can use `array[:].replace("hello", "bye")`. It is pretty useful. Note that if there are conflicting methods, attributes or properties between the elements and the array, the array will have the priority.
+
+##### Restructuring
+
+Restructuring is making a new array from other arrays by gluing them together. For example, if we want to put together a 100 element array and a 99 x 100 array, we could do `array1 _> array2`. The `_>` operator acts as a "join underneath" operator and will add array1 as the final row of array2 in the result. The opposite operation, "join on top", is represented with the operator `^>`. Furthermore, there is also "join horzontally", represented by `><` (like sticking stuff together). Joining a 1D array with a 2D array will treat it as a column. There is also the transpose operator, `^T`, which rearranges the matrix horizontally and vertically. For example, a 100x200 matrix transposed gives us a 200x100 matrix. These operations are very useful for 2D arrays, but for more dimensions, these operators are rather useless. Instead, methods are provided with additional parameters and details.
+
+##### Additional notes
+When dealing with complicated array arithmetic, it might be difficult to predict wether an operation yields a fixed array, a slice or a dynamic array. In such cases, I recommend either letting the compiler infer the type of variables by defining them with `:=` or giving them a slice type. The compiler will automatically replace the slice type with the correct type.
 
 ## Structures
 Structures are basic data structures where all members are public. They cannot use polymorphism, but can use basic inheritance. Like Rust, they can have methods and implement traits. That's pretty much all they can do, and their simplicity is intentional. A struct can provide a constructor, but not a destructor. They can provide operator overloads as well. Properties are not allowed.

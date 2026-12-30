@@ -18,8 +18,8 @@ Parsing rules:
 
 'txt1'|'txt2' -> Match either
 (pattern1|pattern2 'test') -> Match all inside
-NUMBER -> Match from pre-defined pattern
-EXPR -> Match from parser function, returns the parsed result
+$PATTERN$ -> Match from pre-defined pattern
+$EXPR$ -> Match from parser function, returns the parsed result
 ?'txt' -> Optionally match
 *'txt' -> Match as many times as possible
 *n'txt' -> Match n times exactly
@@ -36,6 +36,8 @@ EXPR -> Match from parser function, returns the parsed result
 type MatchSlice = list[Token | Expr | ASTNode]
 
 class Match:
+    """Holds a pattern match's values. Values are stored in bins where multiple MatchSlices can be stored in succession."""
+
     def __init__(self) -> None:
         self.__bins : list[list[MatchSlice]] = []
 
@@ -67,8 +69,215 @@ class Match:
     def __repr__(self) -> str:
         return f"Match{{{",\n".join([str(b) for b in self.__bins])}}}"
 
+class BasicPattern(ABC):
+    """Consists of the building block used to create complex pattern structures."""
+
+    @abstractmethod
+    def match(self, lexer : Lexer, m : Match) -> MatchSlice | None:
+        """Returns all matched tokens, expressions or statements or None if nothing was matched."""
+
+class ValuePattern(BasicPattern):
+    """Matches for a specific value or range of values."""
+
+    def __init__(self, value : str | tuple[str, ...]) -> None:
+        self.__value : str | tuple[str, ...] = value
+
+    @override
+    def match(self, lexer : Lexer, m : Match) -> MatchSlice | None:
+        v = lexer.consume(value=self.__value)
+        return [v] if v else None
+
+    def __repr__(self) -> str:
+        return f"Value('{self.__value if isinstance(self.__value, str) else " | ".join([v for v in self.__value])}')"
+
+class TypePattern(BasicPattern):
+    """Matches for a specific token type or range of token types."""
+
+    def __init__(self, type : TkType | tuple[TkType,...]) -> None:
+        self.__type : TkType | tuple[TkType,...] = type
+
+    @override
+    def match(self, lexer : Lexer, m : Match) -> MatchSlice | None:
+        t = lexer.consume(type=self.__type)
+        return [t] if t else None
+
+    def __repr__(self) -> str:
+        return f"Type({self.__type.name if isinstance(self.__type, TkType) else " | ".join([t.name for t in self.__type])})"
+
+class AndPattern(BasicPattern):
+    """Matches for a set of consecutive patterns."""
+
+    def __init__(self, all : list[BasicPattern]) -> None:
+        self.__all : list[BasicPattern] = all
+
+    @override
+    def match(self, lexer : Lexer, m : Match) -> MatchSlice | None:
+        i = lexer.cursor
+        tks : MatchSlice = []
+        for pat in self.__all:
+            if (match := pat.match(lexer, m)) is not None:
+                tks.extend(match)
+            else:
+                lexer.rewind(i)
+                return None
+        return tks
+
+    def __repr__(self) -> str:
+        return f"And({", ".join([str(p) for p in self.__all])})"
+
+class OrPattern(BasicPattern):
+    """Matches for any of a set of patterns possible. Keeps the longest match."""
+
+    def __init__(self, all : list[BasicPattern]) -> None:
+        self.__all : list[BasicPattern] = all
+
+    @override
+    def match(self, lexer : Lexer, m : Match) -> MatchSlice | None:
+        i = lexer.cursor
+        tks : list[MatchSlice] = []
+        for pat in self.__all:
+            if (match := pat.match(lexer, m)) is not None:
+                tks.append(match)
+                lexer.rewind(i)
+        result = max(tks, key=lambda x: len(x))
+        if result: lexer.consume(n=len(result))
+        return result
+
+    def __repr__(self) -> str:
+        return f"Or({", ".join([str(p) for p in self.__all])})"
+
+class OptionalPattern(BasicPattern):
+    """Matches for a pattern that can be absent."""
+
+    def __init__(self, pattern : BasicPattern) -> None:
+        self.__pattern : BasicPattern = pattern
+
+    @override
+    def match(self, lexer : Lexer, m : Match) -> MatchSlice | None:
+        if (match := self.__pattern.match(lexer, m)) is not None:
+            return match
+        return []
+
+    def __repr__(self) -> str:
+        return f"Optional({self.__pattern})"
+
+class RepeatPattern(BasicPattern):
+    """Matches for a repeated pattern."""
+
+    def __init__(self, pattern : BasicPattern, min : int, max : bool = False) -> None:
+        """Builds the RepeatPattern.
+
+        Args:
+            pattern (BasicPattern) : The repeated pattern.
+            min (int) : The minimum number of repeats needed.
+            max (bool) : If True, min becomes the exact number of repeats needed."""
+        self.__pattern : BasicPattern = pattern
+        self.__min : int = min
+        self.__max : bool = max
+
+    @override
+    def match(self, lexer : Lexer, m : Match) -> MatchSlice | None:
+        i_init : int = lexer.cursor
+        i : int = i_init
+        slice : MatchSlice = []
+        n : int = 0
+        while (n < self.__min or (n >= self.__min and not self.__max)) and (match := self.__pattern.match(lexer, m)) is not None:
+            if slice: slice.append(VirtualToken(""))
+            slice.extend(match)
+            n += 1
+            i = lexer.cursor
+        if n < self.__min or (n > self.__min and self.__max):
+            lexer.rewind(i_init)
+            return None
+        lexer.rewind(i)
+        return slice
+
+    def __repr__(self) -> str:
+        return f"Repeat({self.__pattern})"
+
+class ArgPattern(BasicPattern):
+    """Matches for a repeated pattern separated by commas."""
+
+    def __init__(self, pattern : BasicPattern, min : int, max : bool = False) -> None:
+        """Builds the ArgPattern.
+        Args:
+            pattern (BasicPattern) : The repeated pattern.
+            min (int) : The minimum amount of repeats needed.
+            max (bool) : If True, min becomes the exact number of repeats needed."""
+        self.__pattern : BasicPattern = pattern
+        self.__min : int = min
+        self.__max : bool = max
+
+    @override
+    def match(self, lexer : Lexer, m : Match) -> MatchSlice | None:
+        i_init : int = lexer.cursor
+        i : int = i_init
+        slice : MatchSlice = []
+        n : int = 0
+        while (n < self.__min or (n >= self.__min and not self.__max)) and (n == 0 or lexer.consume(value=",")) and (match := self.__pattern.match(lexer, m)) is not None:
+            if slice: slice.append(VirtualToken(""))
+            slice.extend(match)
+            n += 1
+            i = lexer.cursor
+        if n < self.__min or (n > self.__min and self.__max):
+            lexer.rewind(i_init)
+            return None
+        lexer.rewind(i)
+        return slice
+
+    def __repr__(self) -> str:
+        return f"Arg({self.__pattern})"
+
+class SavePattern(BasicPattern):
+    """Saves the underlying BasicPattern's match into a bin."""
+
+    def __init__(self, pattern : BasicPattern, n : int = -1):
+        self.__pattern : BasicPattern = pattern
+        self.__n : int = n
+
+    @override
+    def match(self, lexer: Lexer, m: Match) -> MatchSlice | None:
+        match = self.__pattern.match(lexer, m)
+        if match is not None:
+            if self.__n == -1:
+                m.add_bin(match)
+            else:
+                m.add_slice(self.__n, match)
+        return match
+
+    def __repr__(self) -> str:
+        return f"Save({self.__pattern})"
+
+from .parser import ExprMatcher
+
+class ExprPattern(BasicPattern):
+    """Uses the expression matcher to get a fully parsed Expr AST node."""
+
+    @override
+    def match(self, lexer : Lexer, m : Match) -> MatchSlice | None:
+        match = ExprMatcher.parse(lexer)
+        return [match] if match else None
+
+class TermExprPattern(BasicPattern):
+    """Uses the expression matcher to get a fully parsed term Expr AST node. (A term expression is a single unary value)"""
+
+    @override
+    def match(self, lexer : Lexer, m : Match) -> MatchSlice | None:
+        match = ExprMatcher.parse_term(lexer)
+        return [match] if match else None
+
+class StmtPattern(BasicPattern):
+    """Uses the statement matcher to get fully parsed statement ASTNode."""
+
+    @override
+    def match(self, lexer : Lexer, m : Match) -> MatchSlice | None:
+        pass
+
 class PatternCompiler:
+    """A class with the sole task of compiling pattern code in BasicPatterns."""
+
     def __init__(self, pattern : str) -> None:
+        """Builds a PatternCompiler that will compile the provided pattern."""
         self.__original : str = pattern
         self.__pattern : str = pattern
 
@@ -198,24 +407,36 @@ class PatternCompiler:
         return p
 
     def compile(self) -> BasicPattern:
+        """Compiles the pattern it was given into a BasicPattern structure, or fails."""
         p = self.parse()
         if p is None: raise ValueError(f"Failed to compile pattern \"{self.__original}\"")
         return p
 
 class Pattern:
-    predef_pattern : ClassVar[dict[str, BasicPattern]] = {}
-    expr_patterns : ClassVar[dict[str, ExprPattern]] = {}
-    stmt_patterns : ClassVar[dict[str, StmtPattern]] = {}
+    """General pattern to check if tokens match."""
+
+    predef_patterns : ClassVar[dict[str, BasicPattern]] = {
+        "EXPR" : ExprPattern(),
+        "TERM" : TermExprPattern(),
+        "STMT" : StmtPattern()
+    }
+    """Predefined basic patterns used as macros in pattern writing."""
 
     def __init__(self, pattern : str) -> None:
+        """Compiles the pattern into a BasicPattern structure in the background.
+
+        Args:
+            pattern (str) : The 'code' compiled into BasicPatterns."""
         self.__pattern : str = pattern
         self.__compiled : BasicPattern = PatternCompiler(pattern).compile()
 
     @property
     def pattern(self) -> str:
+        """The original pattern code."""
         return self.__pattern
 
     def match(self, lexer : Lexer) -> Match | None:
+        """Match following tokens against compiled pattern."""
         m : Match = Match()
         result = self.__compiled.match(lexer, m)
         if result is None: return None
@@ -223,159 +444,3 @@ class Pattern:
 
     def __repr__(self) -> str:
         return f"{self.__pattern} => {self.__compiled}"
-
-class BasicPattern(ABC):
-    @abstractmethod
-    def match(self, lexer : Lexer, m : Match) -> MatchSlice | None:
-        pass
-
-class ValuePattern(BasicPattern):
-    def __init__(self, value : str | tuple[str, ...]) -> None:
-        self.__value : str | tuple[str, ...] = value
-
-    @override
-    def match(self, lexer : Lexer, m : Match) -> MatchSlice | None:
-        v = lexer.consume(value=self.__value)
-        return [v] if v else None
-
-    def __repr__(self) -> str:
-        return f"Value('{self.__value if isinstance(self.__value, str) else " | ".join([v for v in self.__value])}')"
-
-class TypePattern(BasicPattern):
-    def __init__(self, type : TkType | tuple[TkType]) -> None:
-        self.__type : TkType | tuple[TkType] = type
-
-    @override
-    def match(self, lexer : Lexer, m : Match) -> MatchSlice | None:
-        t = lexer.consume(type=self.__type)
-        return [t] if t else None
-
-    def __repr__(self) -> str:
-        return f"Type({self.__type.name if isinstance(self.__type, TkType) else " | ".join([t.name for t in self.__type])})"
-
-class AndPattern(BasicPattern):
-    def __init__(self, all : list[BasicPattern]) -> None:
-        self.__all : list[BasicPattern] = all
-
-    @override
-    def match(self, lexer : Lexer, m : Match) -> MatchSlice | None:
-        i = lexer.cursor
-        tks : MatchSlice = []
-        for pat in self.__all:
-            if (match := pat.match(lexer, m)) is not None:
-                tks.extend(match)
-            else:
-                lexer.rewind(i)
-                return None
-        return tks
-
-    def __repr__(self) -> str:
-        return f"And({", ".join([str(p) for p in self.__all])})"
-
-class OrPattern(BasicPattern):
-    def __init__(self, all : list[BasicPattern]) -> None:
-        self.__all : list[BasicPattern] = all
-
-    @override
-    def match(self, lexer : Lexer, m : Match) -> MatchSlice | None:
-        i = lexer.cursor
-        tks : list[MatchSlice] = []
-        for pat in self.__all:
-            if (match := pat.match(lexer, m)) is not None:
-                tks.append(match)
-                lexer.rewind(i)
-        result = max(tks, key=lambda x: len(x))
-        if result: lexer.consume(n=len(result))
-        return result
-
-    def __repr__(self) -> str:
-        return f"Or({", ".join([str(p) for p in self.__all])})"
-
-class OptionalPattern(BasicPattern):
-    def __init__(self, pattern : BasicPattern) -> None:
-        self.__pattern : BasicPattern = pattern
-
-    @override
-    def match(self, lexer : Lexer, m : Match) -> MatchSlice | None:
-        if (match := self.__pattern.match(lexer, m)) is not None:
-            return match
-        return []
-
-    def __repr__(self) -> str:
-        return f"Optional({self.__pattern})"
-
-class RepeatPattern(BasicPattern):
-    def __init__(self, pattern : BasicPattern, min : int, max : bool = False) -> None:
-        self.__pattern : BasicPattern = pattern
-        self.__min : int = min
-        self.__max : bool = max
-
-    @override
-    def match(self, lexer : Lexer, m : Match) -> MatchSlice | None:
-        i_init : int = lexer.cursor
-        i : int = i_init
-        slice : MatchSlice = []
-        n : int = 0
-        while (n <= self.__min or (n > self.__min and not self.__max)) and (match := self.__pattern.match(lexer, m)) is not None:
-            if slice: slice.append(VirtualToken(""))
-            slice.extend(match)
-            n += 1
-            i = lexer.cursor
-        if n < self.__min or (n > self.__min and self.__max):
-            lexer.rewind(i_init)
-            return None
-        lexer.rewind(i)
-        return slice
-
-    def __repr__(self) -> str:
-        return f"Repeat({self.__pattern})"
-
-class ArgPattern(BasicPattern):
-    def __init__(self, pattern : BasicPattern, min : int, max : bool = False) -> None:
-        self.__pattern : BasicPattern = pattern
-        self.__min : int = min
-        self.__max : bool = max
-
-    @override
-    def match(self, lexer : Lexer, m : Match) -> MatchSlice | None:
-        i_init : int = lexer.cursor
-        i : int = i_init
-        slice : MatchSlice = []
-        n : int = 0
-        while (n <= self.__min or (n > self.__min and not self.__max)) and (n == 0 or lexer.consume(value=",")) and (match := self.__pattern.match(lexer, m)) is not None:
-            if slice: slice.append(VirtualToken(""))
-            slice.extend(match)
-            n += 1
-            i = lexer.cursor
-        if n < self.__min or (n > self.__min and self.__max):
-            lexer.rewind(i_init)
-            return None
-        lexer.rewind(i)
-        return slice
-
-    def __repr__(self) -> str:
-        return f"Arg({self.__pattern})"
-
-class SavePattern(BasicPattern):
-    def __init__(self, pattern : BasicPattern, n : int = -1):
-        self.__pattern : BasicPattern = pattern
-        self.__n : int = n
-
-    @override
-    def match(self, lexer: Lexer, m: Match) -> MatchSlice | None:
-        match = self.__pattern.match(lexer, m)
-        if match is not None:
-            if self.__n == -1:
-                m.add_bin(match)
-            else:
-                m.add_slice(self.__n, match)
-        return match
-
-    def __repr__(self) -> str:
-        return f"Save({self.__pattern})"
-
-class ExprPattern(BasicPattern):
-    pass
-
-class StmtPattern(BasicPattern):
-    pass
